@@ -1,44 +1,62 @@
-import React, { useState, useContext, useEffect, useCallback } from "react";
+
+import React, {
+  useState,
+  useContext,
+  useEffect,
+  useCallback,
+} from "react";
+
 import axios from "axios";
 import { Tooltip } from "@mui/material";
 import GeneralContext from "./GeneralContext";
-import { KeyboardArrowDown, KeyboardArrowUp } from "@mui/icons-material";
+import {
+  KeyboardArrowDown,
+  KeyboardArrowUp,
+} from "@mui/icons-material";
 import { DoughnutChart } from "./DoughnutChart";
+
+// Backend URL
+const API_URL =
+  process.env.REACT_APP_API_URL || "http://localhost:3002";
 
 const WatchList = () => {
   const [watchlist, setWatchlist] = useState([]);
   const [watchlistError, setWatchlistError] = useState("");
-
-  const API_URL =
-    process.env.REACT_APP_API_URL || "http://localhost:3002";
 
   const fetchWatchlist = useCallback(async () => {
     try {
       const res = await axios.get(`${API_URL}/watchlist`, {
         withCredentials: true,
       });
+
       setWatchlist(res.data);
       setWatchlistError("");
     } catch (err) {
       console.error("Error fetching watchlist:", err);
+
       setWatchlistError(
         err.response?.data?.message ||
           `Could not load watchlist${
-            err.response?.status ? ` (${err.response.status})` : ""
-          }. Check that the backend is running and you are logged in.`
+            err.response?.status
+              ? ` (${err.response.status})`
+              : ""
+          }. Check backend connection and login status.`
       );
     }
-  }, [API_URL]);
+  }, []);
 
   useEffect(() => {
     fetchWatchlist();
   }, [fetchWatchlist]);
 
   const handleDeleteFromState = (id) => {
-    setWatchlist((prev) => prev.filter((item) => item._id !== id));
+    setWatchlist((prev) =>
+      prev.filter((item) => item._id !== id)
+    );
   };
 
-  const labels = watchlist.map((subarray) => subarray["name"]);
+  const labels = watchlist.map((stock) => stock.name);
+
   const data = {
     labels,
     datasets: [
@@ -76,24 +94,28 @@ const WatchList = () => {
           placeholder="Search eg:infy, bse, nifty fut weekly, gold mcx"
           className="search"
         />
-        <span className="counts"> {watchlist.length} / 50</span>
+
+        <span className="counts">
+          {watchlist.length} / 50
+        </span>
       </div>
+
       {watchlistError ? (
         <p role="alert">{watchlistError}</p>
       ) : watchlist.length === 0 ? (
         <p>No watchlist items found in the database.</p>
       ) : null}
+
       <ul className="list">
-        {watchlist.map((stock) => {
-          return (
-            <WatchListItem
-              stock={stock}
-              key={stock._id}
-              onDelete={handleDeleteFromState}
-            />
-          );
-        })}
+        {watchlist.map((stock) => (
+          <WatchListItem
+            stock={stock}
+            key={stock._id}
+            onDelete={handleDeleteFromState}
+          />
+        ))}
       </ul>
+
       <DoughnutChart data={data} />
     </div>
   );
@@ -101,38 +123,45 @@ const WatchList = () => {
 
 export default WatchList;
 
+// Watchlist Item
 const WatchListItem = ({ stock, onDelete }) => {
-  const [showWatchlistActions, setShowWatchlistActions] = useState(false);
-
-  const handleMouseEnter = (e) => {
-    setShowWatchlistActions(true);
-  };
-
-  const handleMouseLeave = (e) => {
-    setShowWatchlistActions(false);
-  };
+  const [showWatchlistActions, setShowWatchlistActions] =
+    useState(false);
 
   return (
-    <li onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
+    <li
+      onMouseEnter={() => setShowWatchlistActions(true)}
+      onMouseLeave={() => setShowWatchlistActions(false)}
+    >
       <div className="item">
-        <p className={stock.isDown ? "down" : "up"}>{stock.name}</p>
+        <p className={stock.isDown ? "down" : "up"}>
+          {stock.name}
+        </p>
+
         <div className="itemInfo">
           <span className="percent">{stock.percent}</span>
+
           {stock.isDown ? (
             <KeyboardArrowDown className="down" />
           ) : (
             <KeyboardArrowUp className="down" />
           )}
+
           <span className="price">{stock.price}</span>
         </div>
       </div>
+
       {showWatchlistActions && (
-        <WatchListActions stock={stock} onDelete={onDelete} />
+        <WatchListActions
+          stock={stock}
+          onDelete={onDelete}
+        />
       )}
     </li>
   );
 };
 
+// Watchlist Actions
 const WatchListActions = ({ stock, onDelete }) => {
   const generalContext = useContext(GeneralContext);
 
@@ -140,14 +169,13 @@ const WatchListActions = ({ stock, onDelete }) => {
     generalContext.openBuyWindow(stock._id);
   };
 
-  const API_URL =
-    process.env.REACT_APP_API_URL || "http://localhost:3002";
-
   const handleDrop = async () => {
     try {
-      await axios.delete(`${API_URL}/watchlist/${stock._id}`, {
-        withCredentials: true,
-      });
+      await axios.delete(
+        `${API_URL}/watchlist/${stock._id}`,
+        { withCredentials: true }
+      );
+
       onDelete(stock._id);
     } catch (err) {
       console.error("Error deleting stock:", err);
@@ -157,11 +185,20 @@ const WatchListActions = ({ stock, onDelete }) => {
   return (
     <span className="actions">
       <span>
-        <Tooltip title="Buy (B)" placement="top" arrow onClick={handleBuyClick}>
-          <button className="buy">Buy</button>
+        <Tooltip title="Buy (B)" placement="top" arrow>
+          <button
+            className="buy"
+            onClick={handleBuyClick}
+          >
+            Buy
+          </button>
         </Tooltip>
+
         <Tooltip title="Drop (D)" placement="top" arrow>
-          <button className="sell" onClick={handleDrop}>
+          <button
+            className="sell"
+            onClick={handleDrop}
+          >
             Drop
           </button>
         </Tooltip>
@@ -169,3 +206,4 @@ const WatchListActions = ({ stock, onDelete }) => {
     </span>
   );
 };
+
