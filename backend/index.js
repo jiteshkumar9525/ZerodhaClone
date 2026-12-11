@@ -1,4 +1,6 @@
+
 require("dotenv").config();
+
 const express = require("express");
 const mongoose = require("mongoose");
 const HoldingModel = require("./models/HoldingModel");
@@ -15,15 +17,56 @@ const app = express();
 const PORT = process.env.PORT || 3002;
 const uri = process.env.MONGO_URL;
 
-main()
-  .then(() => {
-    console.log("Database connected");
+// CORS Configuration
+const allowedOrigins = [
+  "http://localhost:3000",
+  "http://localhost:3001",
+  "http://localhost:3003",
+  "http://localhost:3004",
+  "https://zerodha-clone-seven-tan.vercel.app",
+  "https://zerodha-clone-cd2u.vercel.app",
+  process.env.FRONTEND_URL,
+  process.env.DASHBOARD_URL,
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
   })
-  .catch((err) => console.log(err));
+);
 
+// Middleware
+app.use(express.json());
+app.use(cookieParser());
+
+// Session Configuration
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    },
+  })
+);
+
+app.use(passport.initialize());
+app.use(passport.session());
+
+// MongoDB Connection
 async function main() {
-  await mongoose.connect(uri);
+  if (!uri) {
+    throw new Error("MONGO_URL is missing in environment variables");
+  }
 
+  await mongoose.connect(uri);
+  console.log("Database connected");
+
+  // Insert demo watchlist data only in development
   if (process.env.NODE_ENV !== "production") {
     const watchlistCount = await WatchlistModel.countDocuments();
 
@@ -36,42 +79,21 @@ async function main() {
         { name: "WIPRO", price: 475.2, percent: "0.35%", isDown: false },
         { name: "HINDCOPPER", price: 156.5, percent: "1.72%", isDown: false },
       ]);
+
       console.log("Inserted demo watchlist items");
     }
   }
 }
 
-app.use(
-  cors({
-    origin: [
-      "http://localhost:3000",
-      "http://localhost:3001",
-      "http://localhost:3003",
-      "http://localhost:3004",
-      "https://zerodha-clone-seven-tan.vercel.app",
-      "https://zerodha-clone-cd2u.vercel.app",
-    ],
-    credentials: true,
-  })
-);
-app.use(express.json());
-app.use(cookieParser());
-app.use(
-  session({
-    secret: process.env.JWT_SECRET || "mySecret",
-    resave: false,
-    saveUninitialized: true,
-  })
-);
-app.use(passport.initialize());
-app.use(passport.session());
-
-// Buy from watchlist and add to holdings
+// Buy stock API
 app.post("/buy/:id", authenticateToken, async (req, res) => {
   try {
     const watchlistItem = await WatchlistModel.findById(req.params.id);
+
     if (!watchlistItem) {
-      return res.status(404).json({ message: "Stock not found in watchlist" });
+      return res.status(404).json({
+        message: "Stock not found in watchlist",
+      });
     }
 
     const { qty, avg, net, day, price } = req.body;
@@ -86,6 +108,7 @@ app.post("/buy/:id", authenticateToken, async (req, res) => {
     });
 
     await newHolding.save();
+
     await sendMail(
       req.user.email,
       "Stock Purchase Confirmation",
@@ -98,16 +121,21 @@ app.post("/buy/:id", authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.error("Error buying stock:", err);
-    res.status(500).json({ message: "Server error" });
+
+    return res.status(500).json({
+      message: "Server error",
+    });
   }
 });
 
+// Routes
 app.use("/allpositions", require("./routes/positions"));
 app.use("/watchlist", require("./routes/watchlist"));
 app.use("/allholdings", require("./routes/holdings"));
 app.use("/auth/google", require("./routes/googleAuths"));
 app.use("/", require("./routes/auth"));
 
+// Health Check API
 app.get("/", (req, res) => {
   res.status(200).json({
     status: "success",
@@ -115,9 +143,14 @@ app.get("/", (req, res) => {
   });
 });
 
-
-app.listen(PORT, () => {
-  console.log(`Server started at port ${PORT}`);
-});
-
-
+// Start Server after MongoDB connection
+main()
+  .then(() => {
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server started at port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("Server startup failed:", err);
+    process.exit(1);
+  });
